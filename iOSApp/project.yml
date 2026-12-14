@@ -11,16 +11,8 @@ targets:
       - path: .
         excludes:
           - "project.yml"
-          - "Package.swift"
     settings:
       base:
         INFOPLIST_FILE: Info.plist
         PRODUCT_BUNDLE_IDENTIFIER: com.zabathutech.localai
         ENABLE_USER_SCRIPT_SANDBOXING: NO
-    dependencies:
-      - package: llama.cpp
-        product: llama
-packages:
-  llama.cpp:
-    url: https://github.com/ggml-org/llama.cpp
-    from: "0.0.1"
