@@ -8,6 +8,8 @@ on:
 jobs:
   build-ios:
     runs-on: macos-latest
+    permissions:
+      contents: write
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
@@ -36,6 +38,19 @@ jobs:
           mkdir -p "$RUNNER_TEMP/ipa/Payload"
           cp -R "$RUNNER_TEMP/App.xcarchive/Products/Applications/"*.app "$RUNNER_TEMP/ipa/Payload/"
           (cd "$RUNNER_TEMP/ipa" && zip -r "$RUNNER_TEMP/UnsignedApp.ipa" Payload)
+
+      - name: Publish UnsignedApp.ipa to GitHub Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          TAG="sidestore-latest"
+          if ! gh release view "$TAG" >/dev/null 2>&1; then
+            gh release create "$TAG" "$RUNNER_TEMP/UnsignedApp.ipa" \
+              --title "SideStore Latest Build" \
+              --notes "Automated unsigned IPA build from main."
+          else
+            gh release upload "$TAG" "$RUNNER_TEMP/UnsignedApp.ipa" --clobber
+          fi
 
       - name: Upload IPA artifact
         uses: actions/upload-artifact@v4
