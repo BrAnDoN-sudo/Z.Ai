@@ -61,6 +61,9 @@ final class LocalAIStore: ObservableObject {
         if activeThread.title == "New Chat" {
             activeThread.title = String(cleanedPrompt.prefix(36))
         }
+
+        // 1. Snapshot prior messages BEFORE adding the new user turn & placeholder assistant turn
+        let priorHistory = activeThread.messages
         activeThread.messages.append(ChatMessage(role: .user, content: cleanedPrompt))
         let assistantIndex = activeThread.messages.count
         activeThread.messages.append(ChatMessage(role: .assistant, content: ""))
@@ -81,7 +84,12 @@ final class LocalAIStore: ObservableObject {
                 persistHistory()
             }
             do {
-                let stream = await engine.streamResponse(prompt: cleanedPrompt, config: config)
+                // 2. Pass priorHistory into streamResponse
+                let stream = await engine.streamResponse(
+                    prompt: cleanedPrompt,
+                    history: priorHistory,
+                    config: config
+                )
                 for try await chunk in stream {
                     if Task.isCancelled { break }
                     outputText += chunk

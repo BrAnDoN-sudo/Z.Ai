@@ -20,13 +20,18 @@ actor LocalInferenceEngine {
         }
     }
 
-    func streamResponse(prompt: String, config: InferenceConfig) -> AsyncThrowingStream<String, Error> {
+    func streamResponse(
+        prompt: String,
+        history: [ChatMessage] = [],
+        config: InferenceConfig
+    ) -> AsyncThrowingStream<String, Error> {
         AsyncThrowingStream { continuation in
             Task {
                 do {
                     try self.ensureInitialized(config: config)
                     try self.bridge.streamCompletion(
                         prompt: prompt,
+                        history: history,
                         config: config,
                         onToken: { token in
                             guard !Task.isCancelled else { return }

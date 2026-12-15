@@ -89,6 +89,7 @@ final class LlamaBridge {
 
     func generateStream(
         prompt: String,
+        history: [ChatMessage] = [],
         config: InferenceConfig,
         onToken: @escaping (String) -> Void,
         isCancelled: @escaping () -> Bool
@@ -107,10 +108,23 @@ final class LlamaBridge {
         let memory = llama_get_memory(ctx)
         llama_memory_clear(memory, true)
 
-        let formattedPrompt = formatChatML(systemPrompt: config.systemPrompt, userPrompt: prompt)
+        let nCtx = Int(llama_n_ctx(ctx))
+        let trimmedHistory = trimHistoryToFit(
+            history: history,
+            systemPrompt: config.systemPrompt,
+            newUserPrompt: prompt,
+            nCtx: nCtx,
+            maxNewTokens: config.maxTokens,
+            vocab: vocab
+        )
+
+        let formattedPrompt = formatChatMLWithHistory(
+            systemPrompt: config.systemPrompt,
+            history: trimmedHistory,
+            userPrompt: prompt
+        )
         let promptTokens = try tokenize(text: formattedPrompt, vocab: vocab, addSpecial: true, parseSpecial: true)
 
-        let nCtx = Int(llama_n_ctx(ctx))
         guard promptTokens.count < nCtx - 16 else {
             throw LlamaBridgeError.contextInitFailed
         }
@@ -202,25 +216,81 @@ final class LlamaBridge {
 
     func streamCompletion(
         prompt: String,
+        history: [ChatMessage] = [],
         config: InferenceConfig,
         onToken: @escaping (String) -> Void,
         isCancelled: @escaping () -> Bool = { false }
     ) throws {
         try generateStream(
             prompt: prompt,
+            history: history,
             config: config,
             onToken: onToken,
             isCancelled: isCancelled
         )
     }
 
-    private func formatChatML(systemPrompt: String, userPrompt: String) -> String {
+    private func formatChatMLWithHistory(
+        systemPrompt: String,
+        history: [ChatMessage],
+        userPrompt: String
+    ) -> String {
+        var out = ""
         let sys = systemPrompt.trimmingCharacters(in: .whitespacesAndNewlines)
-        let usr = userPrompt.trimmingCharacters(in: .whitespacesAndNewlines)
-        if sys.isEmpty {
-            return "<|im_start|>user\n\(usr)<|im_end|>\n<|im_start|>assistant\n"
+        if !sys.isEmpty {
+            out += "<|im_start|>system\n\(sys)<|im_end|>\n"
         }
-        return "<|im_start|>system\n\(sys)<|im_end|>\n<|im_start|>user\n\(usr)<|im_end|>\n<|im_start|>assistant\n"
+
+        for msg in history {
+            let text = msg.content.trimmingCharacters(in: .whitespacesAndNewlines)
+            guard !text.isEmpty else { continue }
+            switch msg.role {
+            case .system:
+                if sys.isEmpty {
+                    out += "<|im_start|>system\n\(text)<|im_end|>\n"
+                }
+            case .user:
+                out += "<|im_start|>user\n\(text)<|im_end|>\n"
+            case .assistant:
+                out += "<|im_start|>assistant\n\(text)<|im_end|>\n"
+            }
+        }
+
+        let usr = userPrompt.trimmingCharacters(in: .whitespacesAndNewlines)
+        out += "<|im_start|>user\n\(usr)<|im_end|>\n<|im_start|>assistant\n"
+        return out
+    }
+
+    private func trimHistoryToFit(
+        history: [ChatMessage],
+        systemPrompt: String,
+        newUserPrompt: String,
+        nCtx: Int,
+        maxNewTokens: Int,
+        vocab: OpaquePointer
+    ) -> [ChatMessage] {
+        // Reserve room for generation + safety margin so prompt evaluation doesn't fail n_ctx
+        let tokenBudget = max(256, nCtx - maxNewTokens - 32)
+        var kept = history.filter { msg in
+            (msg.role == .user || msg.role == .assistant) &&
+            !msg.content.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+        }
+
+        while !kept.isEmpty {
+            let candidate = formatChatMLWithHistory(
+                systemPrompt: systemPrompt,
+                history: kept,
+                userPrompt: newUserPrompt
+            )
+            if let tokens = try? tokenize(text: candidate, vocab: vocab, addSpecial: true, parseSpecial: true),
+               tokens.count <= tokenBudget {
+                break
+            }
+            // Drop oldest turn so newest context and current prompt stay intact
+            kept.removeFirst()
+        }
+
+        return kept
     }
 
     private func tokenize(
