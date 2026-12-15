@@ -17,6 +17,17 @@ jobs:
       - name: Select Xcode
         run: sudo xcode-select -s /Applications/Xcode.app/Contents/Developer
 
+      - name: Download prebuilt llama.xcframework
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          mkdir -p iOSApp/Frameworks
+          TAG=$(gh release list --repo ggml-org/llama.cpp --limit 1 --json tagName -q '.[0].tagName')
+          gh release download "$TAG" --repo ggml-org/llama.cpp --pattern "llama-*-xcframework.zip" -D /tmp
+          unzip -q /tmp/llama-*-xcframework.zip -d /tmp/llama_xcf
+          rm -rf iOSApp/Frameworks/llama.xcframework
+          find /tmp/llama_xcf -name "llama.xcframework" -exec mv {} iOSApp/Frameworks/llama.xcframework \;
+
       - name: Install XcodeGen and generate Xcode project
         working-directory: iOSApp
         run: |
@@ -27,8 +38,8 @@ jobs:
         working-directory: iOSApp
         run: |
           xcodebuild archive \
-            -project LocalAI.xcodeproj \
-            -scheme LocalAI \
+            -project Z.Ai.xcodeproj \
+            -scheme Z.Ai \
             -destination 'generic/platform=iOS' \
             -archivePath "$RUNNER_TEMP/App.xcarchive" \
             CODE_SIGNING_ALLOWED=NO
