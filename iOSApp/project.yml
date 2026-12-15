@@ -12,15 +12,15 @@ settings:
     IPHONEOS_DEPLOYMENT_TARGET: "17.0"
     SUPPORTED_PLATFORMS: iphoneos
     TARGETED_DEVICE_FAMILY: "1"
-    ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
     ENABLE_USER_SCRIPT_SANDBOXING: NO
     INFOPLIST_KEY_CFBundleDisplayName: "Z.Ai"
+    ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
     FRAMEWORK_SEARCH_PATHS:
       - "$(inherited)"
       - "$(PROJECT_DIR)/Frameworks"
 
 targets:
-  LocalAI:
+  Z.Ai:
     type: application
     platform: iOS
     sources:
@@ -42,3 +42,11 @@ targets:
       - sdk: Metal.framework
       - sdk: Accelerate.framework
       - sdk: Foundation.framework
+
+schemes:
+  Z.Ai:
+    build:
+      targets:
+        Z.Ai: all
+    archive:
+      config: Release
