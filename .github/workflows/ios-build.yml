@@ -31,7 +31,6 @@ jobs:
           test -n "$FOUND_XCF"
           mv "$FOUND_XCF" iOSApp/Frameworks/llama.xcframework
 
-          find iOSApp/Frameworks/llama.xcframework -maxdepth 4
           for FW_DIR in iOSApp/Frameworks/llama.xcframework/ios-arm64*/*.framework; do
             [ -d "$FW_DIR" ] || continue
             MOD_DIR="$FW_DIR/Modules"
@@ -44,13 +43,13 @@ jobs:
       - name: Install XcodeGen and generate Xcode project
         working-directory: iOSApp
         run: |
+          ls -la Frameworks Frameworks/llama.xcframework
           brew install xcodegen
           xcodegen generate
 
       - name: Build app archive
         working-directory: iOSApp
         run: |
-          ls -la Frameworks Frameworks/llama.xcframework
           xcodebuild archive \
             -project Z.Ai.xcodeproj \
             -scheme Z.Ai \
@@ -62,6 +61,15 @@ jobs:
         run: |
           mkdir -p "$RUNNER_TEMP/ipa/Payload"
           cp -R "$RUNNER_TEMP/App.xcarchive/Products/Applications/"*.app "$RUNNER_TEMP/ipa/Payload/"
+          APP_BUNDLE="$RUNNER_TEMP/ipa/Payload/Z.Ai.app"
+
+          # Ensure llama.framework is embedded in Z.Ai.app/Frameworks so dyld finds @rpath/llama.framework/llama
+          if [ ! -d "$APP_BUNDLE/Frameworks/llama.framework" ]; then
+            mkdir -p "$APP_BUNDLE/Frameworks"
+            cp -R iOSApp/Frameworks/llama.xcframework/ios-arm64/llama.framework "$APP_BUNDLE/Frameworks/"
+          fi
+
+          ls -la "$APP_BUNDLE" "$APP_BUNDLE/Frameworks"
           (cd "$RUNNER_TEMP/ipa" && zip -r "$RUNNER_TEMP/UnsignedApp.ipa" Payload)
 
       - name: Publish UnsignedApp.ipa to GitHub Release
