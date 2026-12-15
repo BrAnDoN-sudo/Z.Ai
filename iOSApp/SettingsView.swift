@@ -4,17 +4,28 @@ struct SettingsView: View {
     @EnvironmentObject private var settings: AppSettings
     @EnvironmentObject private var store: LocalAIStore
     @Environment(\.dismiss) private var dismiss
+    @State private var showModelPicker: Bool = false
 
     var body: some View {
         NavigationStack {
             Form {
                 Section("Model") {
-                    TextField(".gguf filename in Documents", text: $settings.modelFileName)
-                        .textInputAutocapitalization(.never)
-                        .autocorrectionDisabled()
-
-                    Stepper("Context: \(settings.contextLength)", value: $settings.contextLength, in: 512...32768, step: 512)
-                    Stepper("GPU Layers: \(settings.gpuLayers)", value: $settings.gpuLayers, in: 0...128)
+                    Button {
+                        showModelPicker = true
+                    } label: {
+                        HStack {
+                            Text("GGUF File")
+                                .foregroundStyle(.primary)
+                            Spacer()
+                            Text(settings.modelFileName.isEmpty ? "None selected" : settings.modelFileName)
+                                .foregroundStyle(.secondary)
+                                .lineLimit(1)
+                            Image(systemName: "chevron.right")
+                                .font(.caption)
+                                .foregroundStyle(.tertiary)
+                        }
+                    }
+                    .disabled(store.isGenerating)
                 }
 
                 Section("Behavior & Sampling") {
@@ -41,6 +52,14 @@ struct SettingsView: View {
                         store.bindSelectedModel(filename: settings.modelFileName, settings: settings)
                         dismiss()
                     }
+                }
+            }
+            .sheet(isPresented: $showModelPicker) {
+                ModelPickerView(
+                    selectedFileName: $settings.modelFileName,
+                    isGenerating: store.isGenerating
+                ) { chosenModel in
+                    store.bindSelectedModel(filename: chosenModel.fileName, settings: settings)
                 }
             }
         }

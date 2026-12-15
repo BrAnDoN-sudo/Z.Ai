@@ -3,6 +3,8 @@ import Combine
 
 @MainActor
 final class LocalAIStore: ObservableObject {
+    @Published var threads: [ChatThread] = []
+    @Published var activeThread: ChatThread = ChatThread()
     @Published var statusText: String = "No .gguf selected"
     @Published var boundModel: ValidatedModelFile? = nil
     @Published var outputText: String = "Ready for model binding."
@@ -54,6 +56,14 @@ final class LocalAIStore: ObservableObject {
         isGenerating = true
         outputText = ""
 
+        activeThread.modelFileName = model.filename
+        if activeThread.title == "New Chat" {
+            activeThread.title = String(cleanedPrompt.prefix(36))
+        }
+        activeThread.messages.append(ChatMessage(role: .user, content: cleanedPrompt))
+        let assistantIndex = activeThread.messages.count
+        activeThread.messages.append(ChatMessage(role: .assistant, content: ""))
+
         let config = InferenceConfig(
             modelURL: model.url,
             contextSize: max(512, settings.contextLength),
@@ -65,19 +75,60 @@ final class LocalAIStore: ObservableObject {
         )
 
         generationTask = Task {
-            defer { isGenerating = false }
+            defer {
+                isGenerating = false
+                persistHistory()
+            }
             do {
                 let stream = await engine.streamResponse(prompt: cleanedPrompt, config: config)
                 for try await chunk in stream {
                     if Task.isCancelled { break }
                     outputText += chunk
+                    if activeThread.messages.indices.contains(assistantIndex) {
+                        activeThread.messages[assistantIndex].content += chunk
+                    }
                 }
             } catch is CancellationError {
                 // Cancelled by user or new prompt
             } catch {
-                outputText = "Error: \(error.localizedDescription)"
+                let message = "Error: \(error.localizedDescription)"
+                outputText = message
+                if activeThread.messages.indices.contains(assistantIndex) {
+                    activeThread.messages[assistantIndex].content = message
+                }
             }
         }
+    }
+```[cite: 16]
+
+    func loadPersistedHistory(defaultModelFileName: String) {
+        let loaded = ChatHistoryStore.loadThreads()
+        if let mostRecent = loaded.max(by: { $0.updatedAt < $1.updatedAt }) {
+            threads = loaded
+            activeThread = mostRecent
+        } else {
+            let initial = ChatThread(modelFileName: defaultModelFileName)
+            threads = [initial]
+            activeThread = initial
+            persistHistory()
+        }
+    }
+
+    func persistHistory() {
+        activeThread.updatedAt = Date()
+        if let idx = threads.firstIndex(where: { $0.id == activeThread.id }) {
+            threads[idx] = activeThread
+        } else {
+            threads.insert(activeThread, at: 0)
+        }
+        ChatHistoryStore.saveThreads(threads)
+    }
+
+    func clearCurrentChat(defaultModelFileName: String) {
+        cancelGeneration()
+        activeThread = ChatThread(modelFileName: defaultModelFileName)
+        outputText = ""
+        persistHistory()
     }
 
     func cancelGeneration() {

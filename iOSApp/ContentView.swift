@@ -41,11 +41,29 @@ struct ContentView: View {
                 .foregroundStyle(store.boundModel == nil ? .secondary : .primary)
                 .disabled(store.isGenerating)
 
-                ScrollView {
-                    Text(store.outputText.isEmpty ? " " : store.outputText)
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                        .font(.callout)
-                        .textSelection(.enabled)
+                SScrollView {
+                    LazyVStack(alignment: .leading, spacing: 10) {
+                        ForEach(store.activeThread.messages) { message in
+                            if !message.content.isEmpty || message.role == .assistant {
+                                VStack(alignment: .leading, spacing: 3) {
+                                    Text(message.role == .user ? "You" : "Z.Ai")
+                                        .font(.caption2.weight(.semibold))
+                                        .foregroundStyle(.secondary)
+                                    Text(message.content.isEmpty ? "…" : message.content)
+                                        .font(.callout)
+                                        .frame(maxWidth: .infinity, alignment: .leading)
+                                        .textSelection(.enabled)
+                                }
+                                .padding(10)
+                                .background(
+                                    message.role == .user
+                                        ? Color.accentColor.opacity(0.16)
+                                        : Color.secondary.opacity(0.14),
+                                    in: RoundedRectangle(cornerRadius: 10)
+                                )
+                            }
+                        }
+                    }
                 }
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
 
