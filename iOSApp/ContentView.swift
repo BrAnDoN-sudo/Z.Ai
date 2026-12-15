@@ -10,29 +10,46 @@ struct ContentView: View {
     @State private var showModelPicker: Bool = false
 
     struct MarkdownMessageText: View {
-        let text: String
+    let text: String
 
-        private var attributed: AttributedString? {
-            let options = AttributedString.MarkdownParsingOptions(
-                interpretedSyntax: .full
-            )
-            return try? AttributedString(markdown: text, options: options)
-        }
-
-        var body: some View {
-            if let attributed {
-                Text(attributed)
-                    .font(.callout)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .textSelection(.enabled)
-            } else {
-                Text(text)
-                    .font(.callout)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .textSelection(.enabled)
+    private var normalizedMarkdown: String {
+        // Preserve fenced code blocks (```), while turning single \n into \n\n
+        // so single newlines from the model don't collapse into one run-on line.
+        let parts = text.components(separatedBy: "```")
+        return parts.enumerated().map { index, part in
+            if index % 2 == 1 {
+                return part
             }
+            var s = part.replacingOccurrences(of: "\r\n", with: "\n")
+            // Collapse 2+ newlines to a placeholder first so we don't double-inflate existing paragraphs
+            s = s.replacingOccurrences(of: "\n\n+", with: "\u{0000}", options: .regularExpression)
+            s = s.replacingOccurrences(of: "\n", with: "\n\n")
+            s = s.replacingOccurrences(of: "\u{0000}", with: "\n\n")
+            return s
+        }.joined(separator: "```")
+    }
+
+    private var attributed: AttributedString? {
+        let options = AttributedString.MarkdownParsingOptions(
+            interpretedSyntax: .full
+        )
+        return try? AttributedString(markdown: normalizedMarkdown, options: options)
+    }
+
+    var body: some View {
+        if let attributed {
+            Text(attributed)
+                .font(.callout)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .textSelection(.enabled)
+        } else {
+            Text(text)
+                .font(.callout)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .textSelection(.enabled)
         }
     }
+}
 
     var body: some View {
         NavigationStack {
