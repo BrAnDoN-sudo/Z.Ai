@@ -1,4 +1,4 @@
-### Z.AI
+# Z.AI
 
 ## Entirely local, privacy focused.
 
