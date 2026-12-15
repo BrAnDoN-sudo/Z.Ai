@@ -115,11 +115,14 @@ final class LocalAIStore: ObservableObject {
 
     func persistHistory() {
         activeThread.updatedAt = Date()
+
         if let idx = threads.firstIndex(where: { $0.id == activeThread.id }) {
             threads[idx] = activeThread
         } else {
             threads.insert(activeThread, at: 0)
         }
+
+        threads.sort { $0.updatedAt > $1.updatedAt }
         ChatHistoryStore.saveThreads(threads)
     }
 
