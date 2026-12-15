@@ -88,6 +88,7 @@ final class LocalAIStore: ObservableObject {
                         activeThread.messages[assistantIndex].content += chunk
                     }
                 }
+                persistHistory()
             } catch is CancellationError {
                 // Cancelled by user or new prompt
             } catch {
@@ -115,13 +116,11 @@ final class LocalAIStore: ObservableObject {
 
     func persistHistory() {
         activeThread.updatedAt = Date()
-
         if let idx = threads.firstIndex(where: { $0.id == activeThread.id }) {
             threads[idx] = activeThread
         } else {
             threads.insert(activeThread, at: 0)
         }
-
         threads.sort { $0.updatedAt > $1.updatedAt }
         ChatHistoryStore.saveThreads(threads)
     }

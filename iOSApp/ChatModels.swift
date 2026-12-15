@@ -1,4 +1,7 @@
 import Foundation
+import os
+
+private let chatLog = Logger(subsystem: "com.zabathutech.Z.Ai", category: "ChatHistory")
 
 enum ChatRole: String, Codable, Sendable {
     case system
@@ -43,36 +46,52 @@ struct ChatThread: Identifiable, Codable, Sendable {
 }
 
 enum ChatHistoryStore {
-    private static func historyFileURL() -> URL {
+    static func historyFileURL() -> URL {
         let fm = FileManager.default
-        let baseDir = (try? fm.url(
-            for: .applicationSupportDirectory,
-            in: .userDomainMask,
-            appropriateFor: nil,
-            create: true
-        )) ?? fm.temporaryDirectory
-
+        let baseDir = fm.urls(for: .applicationSupportDirectory, in: .userDomainMask).first
+            ?? fm.temporaryDirectory
         let appDir = baseDir.appendingPathComponent("Z.Ai", isDirectory: true)
-        try? fm.createDirectory(at: appDir, withIntermediateDirectories: true)
+        do {
+            try fm.createDirectory(at: appDir, withIntermediateDirectories: true)
+        } catch {
+            chatLog.error("Failed to create Z.Ai Application Support dir: \(error.localizedDescription)")
+        }
         return appDir.appendingPathComponent("chat_history.json")
     }
 
     static func loadThreads() -> [ChatThread] {
         let url = historyFileURL()
-        guard let data = try? Data(contentsOf: url) else {
+        guard FileManager.default.fileExists(atPath: url.path) else {
+            chatLog.info("No chat_history.json yet at \(url.path)")
             return []
         }
-        let decoder = JSONDecoder()
-        decoder.dateDecodingStrategy = .iso8601
-        return (try? decoder.decode([ChatThread].self, from: data)) ?? []
+        do {
+            let data = try Data(contentsOf: url)
+            let decoder = JSONDecoder()
+            decoder.dateDecodingStrategy = .iso8601
+            let decoded = try decoder.decode([ChatThread].self, from: data)
+            chatLog.info("Loaded \(decoded.count) chat threads from \(url.path)")
+            return decoded
+        } catch {
+            chatLog.error("Failed to load chat_history.json: \(error.localizedDescription)")
+            return []
+        }
     }
 
-    static func saveThreads(_ threads: [ChatThread]) {
+    @discardableResult
+    static func saveThreads(_ threads: [ChatThread]) -> Bool {
         let url = historyFileURL()
-        let encoder = JSONEncoder()
-        encoder.outputFormatting = [.prettyPrinted]
-        encoder.dateEncodingStrategy = .iso8601
-        guard let data = try? encoder.encode(threads) else { return }
-        try? data.write(to: url, options: [.atomic])
+        do {
+            let encoder = JSONEncoder()
+            encoder.outputFormatting = [.prettyPrinted]
+            encoder.dateEncodingStrategy = .iso8601
+            let data = try encoder.encode(threads)
+            try data.write(to: url, options: [.atomic])
+            chatLog.info("Saved \(threads.count) chat threads to \(url.path)")
+            return true
+        } catch {
+            chatLog.error("Failed to save chat_history.json: \(error.localizedDescription)")
+            return false
+        }
     }
 }
