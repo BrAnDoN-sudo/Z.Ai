@@ -16,10 +16,11 @@ struct LocalAIApp: App {
                     store.restoreFromSettings(settings)
                 }
         }
-        .onChange(of: scenePhase) { _, newPhase in
-            if newPhase == .inactive || newPhase == .background {
-                store.persistHistory()
-            }
-        }
+        //Potentially buggy code
+        //.onChange(of: scenePhase) { _, newPhase in
+            //if newPhase == .inactive || newPhase == .background {
+                //store.persistHistory()
+            //}
+        //}
     }
 }

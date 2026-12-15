@@ -119,6 +119,9 @@ final class LocalAIStore: ObservableObject {
     func persistHistory() {
         activeThread.updatedAt = Date()
         if let idx = threads.firstIndex(where: { $0.id == activeThread.id }) {
+            if activeThread.messages.isEmpty && !threads[idx].messages.isEmpty {
+                return
+            }
             threads[idx] = activeThread
         } else {
             threads.insert(activeThread, at: 0)
