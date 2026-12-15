@@ -10,46 +10,156 @@ struct ContentView: View {
     @State private var showModelPicker: Bool = false
 
     struct MarkdownMessageText: View {
-    let text: String
+        let text: String
 
-    private var normalizedMarkdown: String {
-        // Preserve fenced code blocks (```), while turning single \n into \n\n
-        // so single newlines from the model don't collapse into one run-on line.
-        let parts = text.components(separatedBy: "```")
-        return parts.enumerated().map { index, part in
-            if index % 2 == 1 {
-                return part
+        private enum Block: Identifiable {
+            case heading(level: Int, text: String)
+            case bullet(text: String)
+            case ordered(number: String, text: String)
+            case code(language: String, code: String)
+            case paragraph(text: String)
+
+            var id: String {
+                switch self {
+                case .heading(let level, let text):
+                    return "h\(level)-\(text.hashValue)"
+                case .bullet(let text):
+                    return "b-\(text.hashValue)"
+                case .ordered(let number, let text):
+                    return "o-\(number)-\(text.hashValue)"
+                case .code(let language, let code):
+                    return "c-\(language)-\(code.hashValue)"
+                case .paragraph(let text):
+                    return "p-\(text.hashValue)"
+                }
             }
-            var s = part.replacingOccurrences(of: "\r\n", with: "\n")
-            // Collapse 2+ newlines to a placeholder first so we don't double-inflate existing paragraphs
-            s = s.replacingOccurrences(of: "\n\n+", with: "\u{0000}", options: .regularExpression)
-            s = s.replacingOccurrences(of: "\n", with: "\n\n")
-            s = s.replacingOccurrences(of: "\u{0000}", with: "\n\n")
-            return s
-        }.joined(separator: "```")
-    }
+        }
 
-    private var attributed: AttributedString? {
-        let options = AttributedString.MarkdownParsingOptions(
-            interpretedSyntax: .full
-        )
-        return try? AttributedString(markdown: normalizedMarkdown, options: options)
-    }
+        private var blocks: [Block] {
+            let normalized = text.replacingOccurrences(of: "\r\n", with: "\n")
+            let lines = normalized.components(separatedBy: "\n")
+            var result: [Block] = []
+            var inCodeFence = false
+            var codeLang = ""
+            var codeLines: [String] = []
 
-    var body: some View {
-        if let attributed {
-            Text(attributed)
-                .font(.callout)
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .textSelection(.enabled)
-        } else {
-            Text(text)
-                .font(.callout)
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .textSelection(.enabled)
+            for rawLine in lines {
+                let trimmedLeading = rawLine.drop(while: { $0 == " " || $0 == "\t" })
+                if trimmedLeading.hasPrefix("```") {
+                    if !inCodeFence {
+                        inCodeFence = true
+                        codeLang = String(trimmedLeading.dropFirst(3)).trimmingCharacters(in: .whitespaces)
+                        codeLines = []
+                    } else {
+                        result.append(.code(language: codeLang, code: codeLines.joined(separator: "\n")))
+                        inCodeFence = false
+                        codeLang = ""
+                        codeLines = []
+                    }
+                    continue
+                }
+
+                if inCodeFence {
+                    codeLines.append(rawLine)
+                    continue
+                }
+
+                let line = String(trimmedLeading)
+                if line.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                    continue
+                }
+
+                if line.hasPrefix("### ") {
+                    result.append(.heading(level: 3, text: String(line.dropFirst(4))))
+                } else if line.hasPrefix("## ") {
+                    result.append(.heading(level: 2, text: String(line.dropFirst(3))))
+                } else if line.hasPrefix("# ") {
+                    result.append(.heading(level: 1, text: String(line.dropFirst(2))))
+                } else if line.hasPrefix("- ") || line.hasPrefix("* ") {
+                    result.append(.bullet(text: String(line.dropFirst(2))))
+                } else if let dotRange = line.range(of: #"^\d+\.\s+"#, options: .regularExpression) {
+                    let prefix = String(line[..<dotRange.upperBound]).trimmingCharacters(in: .whitespaces)
+                    let itemText = String(line[dotRange.upperBound...])
+                    result.append(.ordered(number: prefix, text: itemText))
+                } else {
+                    result.append(.paragraph(text: line))
+                }
+            }
+
+            if inCodeFence {
+                result.append(.code(language: codeLang, code: codeLines.joined(separator: "\n")))
+            }
+
+            return result
+        }
+
+        private func inlineAttributed(_ raw: String) -> AttributedString {
+            let options = AttributedString.MarkdownParsingOptions(
+                interpretedSyntax: .inlineOnlyPreservingWhitespace
+            )
+            return (try? AttributedString(markdown: raw, options: options)) ?? AttributedString(raw)
+        }
+
+        var body: some View {
+            VStack(alignment: .leading, spacing: 8) {
+                ForEach(blocks) { block in
+                    switch block {
+                    case .heading(let level, let content):
+                        Text(inlineAttributed(content))
+                            .font(level == 1 ? .title3.bold() : (level == 2 ? .headline.bold() : .subheadline.bold()))
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                            .textSelection(.enabled)
+
+                    case .bullet(let content):
+                        HStack(alignment: .top, spacing: 6) {
+                            Text("•")
+                                .font(.callout.weight(.semibold))
+                            Text(inlineAttributed(content))
+                                .font(.callout)
+                                .frame(maxWidth: .infinity, alignment: .leading)
+                        }
+                        .padding(.leading, 4)
+                        .textSelection(.enabled)
+
+                    case .ordered(let number, let content):
+                        HStack(alignment: .top, spacing: 6) {
+                            Text(number)
+                                .font(.callout.monospacedDigit())
+                            Text(inlineAttributed(content))
+                                .font(.callout)
+                                .frame(maxWidth: .infinity, alignment: .leading)
+                        }
+                        .padding(.leading, 4)
+                        .textSelection(.enabled)
+
+                    case .code(let language, let code):
+                        VStack(alignment: .leading, spacing: 4) {
+                            if !language.isEmpty {
+                                Text(language)
+                                    .font(.caption2.monospaced())
+                                    .foregroundStyle(.secondary)
+                            }
+                            ScrollView(.horizontal, showsIndicators: false) {
+                                Text(code)
+                                    .font(.caption.monospaced())
+                                    .frame(maxWidth: .infinity, alignment: .leading)
+                            }
+                        }
+                        .padding(8)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .background(Color.black.opacity(0.45), in: RoundedRectangle(cornerRadius: 8))
+                        .textSelection(.enabled)
+
+                    case .paragraph(let content):
+                        Text(inlineAttributed(content))
+                            .font(.callout)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                            .textSelection(.enabled)
+                    }
+                }
+            }
         }
     }
-}
 
     var body: some View {
         NavigationStack {
