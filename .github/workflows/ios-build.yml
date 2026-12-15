@@ -30,7 +30,16 @@ jobs:
           FOUND_XCF=$(find /tmp/llama_xcf -name "llama.xcframework" -type d -print -quit)
           test -n "$FOUND_XCF"
           mv "$FOUND_XCF" iOSApp/Frameworks/llama.xcframework
-          ls -la iOSApp/Frameworks
+
+          find iOSApp/Frameworks/llama.xcframework -maxdepth 4
+          for FW_DIR in iOSApp/Frameworks/llama.xcframework/ios-arm64*/*.framework; do
+            [ -d "$FW_DIR" ] || continue
+            MOD_DIR="$FW_DIR/Modules"
+            if [ ! -f "$MOD_DIR/module.modulemap" ]; then
+              mkdir -p "$MOD_DIR"
+              printf 'framework module llama {\n  umbrella header "llama.h"\n  export *\n  module * { export * }\n}\n' > "$MOD_DIR/module.modulemap"
+            fi
+          done
 
       - name: Install XcodeGen and generate Xcode project
         working-directory: iOSApp
