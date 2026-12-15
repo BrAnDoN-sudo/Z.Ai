@@ -1,5 +1,4 @@
 import Foundation
-import llama
 
 enum LlamaBridgeError: LocalizedError {
     case backendInitFailed
