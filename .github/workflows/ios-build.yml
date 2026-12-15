@@ -24,12 +24,12 @@ jobs:
           mkdir -p iOSApp/Frameworks
           TAG=$(gh release list --repo ggml-org/llama.cpp --limit 1 --json tagName -q '.[0].tagName')
           gh release download "$TAG" --repo ggml-org/llama.cpp --pattern "llama-*-xcframework.zip" -D /tmp
-          rm -rf /tmp/llama_xcf
+          rm -rf /tmp/llama_xcf iOSApp/Frameworks/llama.xcframework
           mkdir -p /tmp/llama_xcf
           unzip -q /tmp/llama-*-xcframework.zip -d /tmp/llama_xcf
-          find /tmp/llama_xcf -maxdepth 4 -name "*.xcframework"
-          mv /tmp/llama_xcf/*.xcframework iOSApp/Frameworks/ 2>/dev/null || \
-            find /tmp/llama_xcf -name "*.xcframework" -type d -exec mv {} iOSApp/Frameworks/ \;
+          FOUND_XCF=$(find /tmp/llama_xcf -name "llama.xcframework" -type d -print -quit)
+          test -n "$FOUND_XCF"
+          mv "$FOUND_XCF" iOSApp/Frameworks/llama.xcframework
           ls -la iOSApp/Frameworks
 
       - name: Install XcodeGen and generate Xcode project
