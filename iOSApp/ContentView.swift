@@ -5,6 +5,7 @@ struct ContentView: View {
     @EnvironmentObject private var store: LocalAIStore
     @State private var promptInput: String = ""
     @State private var showSettings: Bool = false
+    @State private var showModelPicker: Bool = false
 
     var body: some View {
         NavigationStack {
@@ -20,9 +21,25 @@ struct ContentView: View {
                     .buttonStyle(.bordered)
                 }
 
-                Text(store.statusText)
-                    .font(.caption)
-                    .foregroundStyle(store.boundModel == nil ? .secondary : .primary)
+                Button {
+                    showModelPicker = true
+                } label: {
+                    HStack(spacing: 6) {
+                        Image(systemName: "cpu")
+                            .font(.caption2)
+                        Text(store.statusText)
+                            .font(.caption)
+                            .lineLimit(1)
+                        Image(systemName: "chevron.down")
+                            .font(.caption2)
+                    }
+                    .padding(.horizontal, 10)
+                    .padding(.vertical, 6)
+                    .background(Color.secondary.opacity(0.18), in: Capsule())
+                }
+                .buttonStyle(.plain)
+                .foregroundStyle(store.boundModel == nil ? .secondary : .primary)
+                .disabled(store.isGenerating)
 
                 ScrollView {
                     Text(store.outputText.isEmpty ? " " : store.outputText)
@@ -67,6 +84,14 @@ struct ContentView: View {
                 SettingsView()
                     .environmentObject(settings)
                     .environmentObject(store)
+            }
+            .sheet(isPresented: $showModelPicker) {
+                ModelPickerView(
+                    selectedFileName: $settings.modelFileName,
+                    isGenerating: store.isGenerating
+                ) { chosenModel in
+                    store.bindSelectedModel(filename: chosenModel.fileName, settings: settings)
+                }
             }
         }
         .preferredColorScheme(.dark)

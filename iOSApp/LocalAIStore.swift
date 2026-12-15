@@ -17,6 +17,8 @@ final class LocalAIStore: ObservableObject {
         let trimmed = settings.modelFileName.trimmingCharacters(in: .whitespacesAndNewlines)
         if !trimmed.isEmpty {
             bindSelectedModel(filename: trimmed, settings: settings)
+        } else if let firstModel = ModelFileScanner.scanDocumentsForGGUF().first {
+            bindSelectedModel(filename: firstModel.fileName, settings: settings)
         }
     }
 
@@ -29,6 +31,9 @@ final class LocalAIStore: ObservableObject {
             }
             statusText = "\(validated.filename) • \(validated.formattedSize)"
             outputText = "Model bound: \(validated.filename) (GGUF v\(validated.ggufVersion))"
+            Task {
+                await engine.reset()
+            }
         } catch {
             boundModel = nil
             statusText = error.localizedDescription
