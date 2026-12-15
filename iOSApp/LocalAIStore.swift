@@ -138,11 +138,20 @@ final class LocalAIStore: ObservableObject {
         persistenceNote = ChatHistoryStore.saveThreadsWithStatus(threads)
     }
 
-    func clearCurrentChat(defaultModelFileName: String) {
+    func deleteCurrentConversation(defaultModelFileName: String) {
         cancelGeneration()
-        activeThread = ChatThread(modelFileName: defaultModelFileName)
+        let currentID = activeThread.id
+        threads.removeAll { $0.id == currentID }
+
+        let freshThread = ChatThread(modelFileName: defaultModelFileName)
+        activeThread = freshThread
+        threads.insert(freshThread, at: 0)
         outputText = ""
-        persistHistory()
+        persistenceNote = ChatHistoryStore.saveThreadsWithStatus(threads)
+    }
+
+    func clearCurrentChat(defaultModelFileName: String) {
+        deleteCurrentConversation(defaultModelFileName: defaultModelFileName)
     }
 
     func cancelGeneration() {

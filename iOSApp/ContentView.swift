@@ -3,6 +3,8 @@ import SwiftUI
 struct ContentView: View {
     @EnvironmentObject private var settings: AppSettings
     @EnvironmentObject private var store: LocalAIStore
+    @FocusState private var isPromptFocused: Bool
+    @State private var showDeleteConfirm: Bool = false
     @State private var promptInput: String = ""
     @State private var showSettings: Bool = false
     @State private var showModelPicker: Bool = false
@@ -14,14 +16,37 @@ struct ContentView: View {
                     Text("Z.Ai")
                         .font(.title.bold())
                     Spacer()
+                    Button(role: .destructive) {
+                        showDeleteConfirm = true
+                    } label: {
+                        Image(systemName: "trash")
+                    }
+                    .font(.subheadline)
+                    .buttonStyle(.bordered)
+                    .disabled(store.isGenerating || store.activeThread.messages.isEmpty)
+
                     Button("Settings") {
+                        isPromptFocused = false
                         showSettings = true
                     }
                     .font(.subheadline)
                     .buttonStyle(.bordered)
                 }
+                .confirmationDialog(
+                    "Delete current conversation?",
+                    isPresented: $showDeleteConfirm,
+                    titleVisibility: .visible
+                ) {
+                    Button("Delete Conversation", role: .destructive) {
+                        store.deleteCurrentConversation(defaultModelFileName: settings.modelFileName)
+                    }
+                    Button("Cancel", role: .cancel) {}
+                } message: {
+                    Text("This permanently removes the stored messages for this chat.")
+                }
 
                 Button {
+                    isPromptFocused = false
                     showModelPicker = true
                 } label: {
                     HStack(spacing: 6) {
@@ -65,6 +90,7 @@ struct ContentView: View {
                         }
                     }
                 }
+                .scrollDismissesKeyboard(.interactively)
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
 
                 if !store.persistenceNote.isEmpty {
@@ -74,16 +100,31 @@ struct ContentView: View {
                 }
 
                 VStack(spacing: 10) {
-                    TextField("Enter prompt...", text: $promptInput, axis: .vertical)
-                        .font(.callout)
-                        .lineLimit(1...4)
-                        .textFieldStyle(.roundedBorder)
-                        .disabled(store.isGenerating)
+                    HStack(alignment: .bottom, spacing: 8) {
+                        TextField("Enter prompt...", text: $promptInput, axis: .vertical)
+                            .font(.callout)
+                            .lineLimit(1...4)
+                            .textFieldStyle(.roundedBorder)
+                            .focused($isPromptFocused)
+                            .disabled(store.isGenerating)
+
+                        if isPromptFocused {
+                            Button {
+                                isPromptFocused = false
+                            } label: {
+                                Image(systemName: "keyboard.chevron.compact.down")
+                                    .font(.callout)
+                            }
+                            .buttonStyle(.bordered)
+                            .accessibilityLabel("Dismiss Keyboard")
+                        }
+                    }
 
                     HStack(spacing: 10) {
                         Button {
                             let text = promptInput
                             promptInput = ""
+                            isPromptFocused = false
                             store.runPrompt(text, settings: settings)
                         } label: {
                             Text(store.isGenerating ? "Generating..." : "Run")
