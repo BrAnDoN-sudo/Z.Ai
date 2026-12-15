@@ -67,6 +67,12 @@ struct ContentView: View {
                 }
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
 
+                if !store.persistenceNote.isEmpty {
+                    Text(store.persistenceNote)
+                        .font(.caption2)
+                        .foregroundStyle(.secondary)
+                }
+
                 VStack(spacing: 10) {
                     TextField("Enter prompt...", text: $promptInput, axis: .vertical)
                         .font(.callout)

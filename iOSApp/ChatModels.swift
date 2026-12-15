@@ -79,7 +79,7 @@ enum ChatHistoryStore {
     }
 
     @discardableResult
-    static func saveThreads(_ threads: [ChatThread]) -> Bool {
+    static func saveThreadsWithStatus(_ threads: [ChatThread]) -> String {
         let url = historyFileURL()
         do {
             let encoder = JSONEncoder()
@@ -87,11 +87,13 @@ enum ChatHistoryStore {
             encoder.dateEncodingStrategy = .iso8601
             let data = try encoder.encode(threads)
             try data.write(to: url, options: [.atomic])
-            chatLog.info("Saved \(threads.count) chat threads to \(url.path)")
-            return true
+            let msg = "Saved \(threads.count) threads (\(data.count) B)"
+            chatLog.info("\(msg) to \(url.path)")
+            return msg
         } catch {
-            chatLog.error("Failed to save chat_history.json: \(error.localizedDescription)")
-            return false
+            let msg = "Save failed: \(error.localizedDescription)"
+            chatLog.error("\(msg)")
+            return msg
         }
     }
 }

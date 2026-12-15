@@ -3,6 +3,7 @@ import Combine
 
 @MainActor
 final class LocalAIStore: ObservableObject {
+    @Published var persistenceNote: String = ""
     @Published var threads: [ChatThread] = []
     @Published var activeThread: ChatThread = ChatThread()
     @Published var statusText: String = "No .gguf selected"
@@ -103,6 +104,7 @@ final class LocalAIStore: ObservableObject {
 
     func loadPersistedHistory(defaultModelFileName: String) {
         let loaded = ChatHistoryStore.loadThreads()
+        persistenceNote = "Loaded \(loaded.count) threads"
         if let mostRecent = loaded.max(by: { $0.updatedAt < $1.updatedAt }) {
             threads = loaded
             activeThread = mostRecent
@@ -122,7 +124,7 @@ final class LocalAIStore: ObservableObject {
             threads.insert(activeThread, at: 0)
         }
         threads.sort { $0.updatedAt > $1.updatedAt }
-        ChatHistoryStore.saveThreads(threads)
+        persistenceNote = ChatHistoryStore.saveThreadsWithStatus(threads)
     }
 
     func clearCurrentChat(defaultModelFileName: String) {
