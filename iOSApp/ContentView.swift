@@ -9,6 +9,31 @@ struct ContentView: View {
     @State private var showSettings: Bool = false
     @State private var showModelPicker: Bool = false
 
+    struct MarkdownMessageText: View {
+        let text: String
+
+        private var attributed: AttributedString? {
+            let options = AttributedString.MarkdownParsingOptions(
+                interpretedSyntax: .full
+            )
+            return try? AttributedString(markdown: text, options: options)
+        }
+
+        var body: some View {
+            if let attributed {
+                Text(attributed)
+                    .font(.callout)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .textSelection(.enabled)
+            } else {
+                Text(text)
+                    .font(.callout)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .textSelection(.enabled)
+            }
+        }
+    }
+
     var body: some View {
         NavigationStack {
             VStack(alignment: .leading, spacing: 14) {
@@ -74,10 +99,14 @@ struct ContentView: View {
                                     Text(message.role == .user ? "You" : "Z.Ai")
                                         .font(.caption2.weight(.semibold))
                                         .foregroundStyle(.secondary)
-                                    Text(message.content.isEmpty ? "…" : message.content)
-                                        .font(.callout)
-                                        .frame(maxWidth: .infinity, alignment: .leading)
-                                        .textSelection(.enabled)
+
+                                    if message.content.isEmpty {
+                                        Text("…")
+                                            .font(.callout)
+                                            .frame(maxWidth: .infinity, alignment: .leading)
+                                    } else {
+                                        MarkdownMessageText(text: message.content)
+                                    }
                                 }
                                 .padding(10)
                                 .background(
