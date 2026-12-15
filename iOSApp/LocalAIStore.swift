@@ -99,7 +99,6 @@ final class LocalAIStore: ObservableObject {
             }
         }
     }
-```[cite: 16]
 
     func loadPersistedHistory(defaultModelFileName: String) {
         let loaded = ChatHistoryStore.loadThreads()

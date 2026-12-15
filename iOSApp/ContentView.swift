@@ -41,7 +41,7 @@ struct ContentView: View {
                 .foregroundStyle(store.boundModel == nil ? .secondary : .primary)
                 .disabled(store.isGenerating)
 
-                SScrollView {
+                ScrollView {
                     LazyVStack(alignment: .leading, spacing: 10) {
                         ForEach(store.activeThread.messages) { message in
                             if !message.content.isEmpty || message.role == .assistant {
