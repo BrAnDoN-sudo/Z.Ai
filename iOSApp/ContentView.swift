@@ -8,40 +8,46 @@ struct ContentView: View {
 
     var body: some View {
         NavigationStack {
-            VStack(alignment: .leading, spacing: 16) {
+            VStack(alignment: .leading, spacing: 14) {
                 HStack {
-                    Text("Local AI")
-                        .font(.largeTitle.bold())
+                    Text("Z.Ai")
+                        .font(.title.bold())
                     Spacer()
                     Button("Settings") {
                         showSettings = true
                     }
+                    .font(.subheadline)
                     .buttonStyle(.bordered)
                 }
 
                 Text(store.statusText)
-                    .font(.subheadline)
+                    .font(.caption)
                     .foregroundStyle(store.boundModel == nil ? .secondary : .primary)
 
                 ScrollView {
                     Text(store.outputText.isEmpty ? " " : store.outputText)
                         .frame(maxWidth: .infinity, alignment: .leading)
-                        .font(.body)
+                        .font(.callout)
                         .textSelection(.enabled)
                 }
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
 
-                VStack(spacing: 12) {
+                VStack(spacing: 10) {
                     TextField("Enter prompt...", text: $promptInput, axis: .vertical)
+                        .font(.callout)
                         .lineLimit(1...4)
                         .textFieldStyle(.roundedBorder)
                         .disabled(store.isGenerating)
 
-                    HStack(spacing: 12) {
-                        Button(store.isGenerating ? "Generating..." : "Run") {
+                    HStack(spacing: 10) {
+                        Button {
                             let text = promptInput
                             promptInput = ""
                             store.runPrompt(text, settings: settings)
+                        } label: {
+                            Text(store.isGenerating ? "Generating..." : "Run")
+                                .font(.callout.weight(.semibold))
+                                .frame(maxWidth: .infinity)
                         }
                         .buttonStyle(.borderedProminent)
                         .disabled(store.boundModel == nil || store.isGenerating || promptInput.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
@@ -50,6 +56,7 @@ struct ContentView: View {
                             Button("Stop", role: .destructive) {
                                 store.cancelGeneration()
                             }
+                            .font(.callout)
                             .buttonStyle(.bordered)
                         }
                     }

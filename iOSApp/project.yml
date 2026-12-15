@@ -47,6 +47,7 @@ targets:
       properties:
         UIFileSharingEnabled: YES
         LSSupportsOpeningDocumentsInPlace: YES
+        UILaunchScreen: {}
     frameworks:
       - framework: Frameworks/llama.xcframework
         embed: true
