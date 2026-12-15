@@ -19,6 +19,11 @@ settings:
     FRAMEWORK_SEARCH_PATHS:
       - "$(inherited)"
       - "$(PROJECT_DIR)/Frameworks"
+      - "$(PROJECT_DIR)/Frameworks/llama.xcframework/ios-arm64"
+    OTHER_LDFLAGS:
+      - "$(inherited)"
+      - "-framework"
+      - "llama"
     HEADER_SEARCH_PATHS:
       - "$(inherited)"
       - "$(PROJECT_DIR)/Frameworks/llama.xcframework/ios-arm64/llama.framework/Headers"
@@ -41,9 +46,6 @@ targets:
         LSSupportsOpeningDocumentsInPlace: YES
     frameworks:
       - framework: Frameworks/llama.xcframework
-        embed: true
-        codeSign: true
-      - framework: Frameworks/ggml.xcframework
         embed: true
         codeSign: true
       - sdk: Metal.framework

@@ -50,6 +50,7 @@ jobs:
       - name: Build app archive
         working-directory: iOSApp
         run: |
+          ls -la Frameworks Frameworks/llama.xcframework
           xcodebuild archive \
             -project Z.Ai.xcodeproj \
             -scheme Z.Ai \
