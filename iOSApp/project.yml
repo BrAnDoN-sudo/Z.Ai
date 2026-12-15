@@ -18,6 +18,10 @@ settings:
     FRAMEWORK_SEARCH_PATHS:
       - "$(inherited)"
       - "$(PROJECT_DIR)/Frameworks"
+    HEADER_SEARCH_PATHS:
+      - "$(inherited)"
+      - "$(PROJECT_DIR)/Frameworks/llama.xcframework/ios-arm64/llama.framework/Headers"
+      - "$(PROJECT_DIR)/Frameworks/ggml.xcframework/ios-arm64/ggml.framework/Headers"
 
 targets:
   Z.Ai:
@@ -37,6 +41,9 @@ targets:
         LSSupportsOpeningDocumentsInPlace: YES
     frameworks:
       - framework: Frameworks/llama.xcframework
+        embed: true
+        codeSign: true
+      - framework: Frameworks/ggml.xcframework
         embed: true
         codeSign: true
       - sdk: Metal.framework
