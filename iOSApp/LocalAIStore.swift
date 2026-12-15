@@ -103,10 +103,10 @@ final class LocalAIStore: ObservableObject {
     }
 
     func loadPersistedHistory(defaultModelFileName: String) {
-        let loaded = ChatHistoryStore.loadThreads()
-        persistenceNote = "Loaded \(loaded.count) threads"
-        if let mostRecent = loaded.max(by: { $0.updatedAt < $1.updatedAt }) {
-            threads = loaded
+        let result = ChatHistoryStore.loadThreadsWithStatus()
+        persistenceNote = result.status
+        if let mostRecent = result.threads.max(by: { $0.updatedAt < $1.updatedAt }) {
+            threads = result.threads
             activeThread = mostRecent
         } else {
             let initial = ChatThread(modelFileName: defaultModelFileName)

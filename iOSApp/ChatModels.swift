@@ -59,22 +59,25 @@ enum ChatHistoryStore {
         return appDir.appendingPathComponent("chat_history.json")
     }
 
-    static func loadThreads() -> [ChatThread] {
+    static func loadThreadsWithStatus() -> (threads: [ChatThread], status: String) {
         let url = historyFileURL()
         guard FileManager.default.fileExists(atPath: url.path) else {
-            chatLog.info("No chat_history.json yet at \(url.path)")
-            return []
+            let msg = "No saved file at launch"
+            chatLog.info("\(msg): \(url.path)")
+            return ([], msg)
         }
         do {
             let data = try Data(contentsOf: url)
             let decoder = JSONDecoder()
             decoder.dateDecodingStrategy = .iso8601
             let decoded = try decoder.decode([ChatThread].self, from: data)
-            chatLog.info("Loaded \(decoded.count) chat threads from \(url.path)")
-            return decoded
+            let msg = "Loaded \(decoded.count) threads (\(data.count) B)"
+            chatLog.info("\(msg) from \(url.path)")
+            return (decoded, msg)
         } catch {
-            chatLog.error("Failed to load chat_history.json: \(error.localizedDescription)")
-            return []
+            let msg = "Load failed: \(error.localizedDescription)"
+            chatLog.error("\(msg)")
+            return ([], msg)
         }
     }
 
