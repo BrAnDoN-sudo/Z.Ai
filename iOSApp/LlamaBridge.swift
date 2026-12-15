@@ -34,9 +34,10 @@ final class LlamaBridge {
     }
 
     func loadModelAndContext(config: InferenceConfig) throws {
+        // In loadModelAndContext(config:):
         if let active = activeConfig,
            active.modelURL == config.modelURL,
-           active.contextLength == config.contextLength,
+           active.contextSize == config.contextSize,
            active.gpuLayers == config.gpuLayers,
            model != nil,
            context != nil {
@@ -58,8 +59,7 @@ final class LlamaBridge {
         }
 
         var ctxParams = llama_context_default_params()
-        let nCtx = UInt32(max(512, config.contextLength))
-        ctxParams.n_ctx = nCtx
+        let nCtx = UInt32(max(512, config.contextSize))
         ctxParams.n_batch = min(512, nCtx)
         let threadCount = max(1, min(6, ProcessInfo.processInfo.activeProcessorCount - 2))
         ctxParams.n_threads = Int32(threadCount)
@@ -198,6 +198,20 @@ final class LlamaBridge {
             }
             currentPos += 1
         }
+    }
+
+    func streamCompletion(
+        prompt: String,
+        config: InferenceConfig,
+        onToken: @escaping (String) -> Void,
+        isCancelled: @escaping () -> Bool = { false }
+    ) throws {
+        try generateStream(
+            prompt: prompt,
+            config: config,
+            onToken: onToken,
+            isCancelled: isCancelled
+        )
     }
 
     private func formatChatML(systemPrompt: String, userPrompt: String) -> String {

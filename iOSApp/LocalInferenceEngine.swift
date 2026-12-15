@@ -25,12 +25,15 @@ actor LocalInferenceEngine {
             Task {
                 do {
                     try self.ensureInitialized(config: config)
-                    try self.bridge.streamCompletion(prompt: prompt) { token in
-                        if Task.isCancelled {
-                            return
-                        }
-                        continuation.yield(token)
-                    }
+                    try self.bridge.streamCompletion(
+                        prompt: prompt,
+                        config: config,
+                        onToken: { token in
+                            guard !Task.isCancelled else { return }
+                            continuation.yield(token)
+                        },
+                        isCancelled: { Task.isCancelled }
+                    )
                     continuation.finish()
                 } catch {
                     continuation.finish(throwing: error)
