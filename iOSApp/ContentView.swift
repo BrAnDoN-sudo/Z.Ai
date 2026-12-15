@@ -2,73 +2,66 @@ import SwiftUI
 
 struct ContentView: View {
     @EnvironmentObject private var settings: AppSettings
-    @State private var showingSettings = false
-    @State private var promptText = ""
-    @State private var outputText = "Ready for model binding."
+    @EnvironmentObject private var store: LocalAIStore
+    @State private var promptInput: String = ""
+    @State private var showSettings: Bool = false
 
     var body: some View {
         NavigationStack {
-            VStack(spacing: 12) {
-                Text(settings.modelFileName.isEmpty ? "No .gguf selected" : settings.modelFileName)
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
+            VStack(alignment: .leading, spacing: 16) {
+                HStack {
+                    Text("Local AI")
+                        .font(.largeTitle.bold())
+                    Spacer()
+                    Button("Settings") {
+                        showSettings = true
+                    }
+                    .buttonStyle(.bordered)
+                }
+
+                Text(store.statusText)
+                    .font(.subheadline)
+                    .foregroundStyle(store.boundModel == nil ? .secondary : .primary)
 
                 ScrollView {
-                    Text(outputText)
+                    Text(store.outputText.isEmpty ? " " : store.outputText)
                         .frame(maxWidth: .infinity, alignment: .leading)
-                        .padding()
+                        .font(.body)
+                        .textSelection(.enabled)
                 }
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
 
-                TextField("Enter prompt...", text: $promptText)
-                    .textFieldStyle(.roundedBorder)
+                VStack(spacing: 12) {
+                    TextField("Enter prompt...", text: $promptInput, axis: .vertical)
+                        .lineLimit(1...4)
+                        .textFieldStyle(.roundedBorder)
+                        .disabled(store.isGenerating)
 
-                Button("Run") {
-                    outputText = "Prompt queued: \(promptText)"
+                    HStack(spacing: 12) {
+                        Button(store.isGenerating ? "Generating..." : "Run") {
+                            let text = promptInput
+                            promptInput = ""
+                            store.runPrompt(text, settings: settings)
+                        }
+                        .buttonStyle(.borderedProminent)
+                        .disabled(store.boundModel == nil || store.isGenerating || promptInput.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+
+                        if store.isGenerating {
+                            Button("Stop", role: .destructive) {
+                                store.cancelGeneration()
+                            }
+                            .buttonStyle(.bordered)
+                        }
+                    }
                 }
-                .buttonStyle(.borderedProminent)
             }
             .padding()
-            .navigationTitle("Local AI")
-            .toolbar {
-                Button("Settings") {
-                    showingSettings = true
-                }
-            }
-            .sheet(isPresented: $showingSettings) {
+            .sheet(isPresented: $showSettings) {
                 SettingsView()
                     .environmentObject(settings)
+                    .environmentObject(store)
             }
         }
-    }
-}
-
-struct SettingsView: View {
-    @EnvironmentObject private var settings: AppSettings
-    @Environment(\.dismiss) private var dismiss
-
-    var body: some View {
-        NavigationStack {
-            Form {
-                Section("Model") {
-                    TextField(".gguf filename in Documents", text: $settings.modelFileName)
-                    Stepper("Context: \(settings.contextLength)", value: $settings.contextLength, in: 512...32768, step: 512)
-                    Stepper("GPU Layers: \(settings.gpuLayers)", value: $settings.gpuLayers, in: 0...200)
-                }
-                Section("Behavior & Sampling") {
-                    TextField("System Prompt", text: $settings.systemPrompt, axis: .vertical)
-                    Slider(value: $settings.temperature, in: 0.0...2.0) {
-                        Text("Temperature")
-                    }
-                    Slider(value: $settings.topP, in: 0.0...1.0) {
-                        Text("Top-P")
-                    }
-                    Stepper("Max Tokens: \(settings.maxTokens)", value: $settings.maxTokens, in: 64...8192, step: 64)
-                }
-            }
-            .navigationTitle("Settings")
-            .toolbar {
-                Button("Done") { dismiss() }
-            }
-        }
+        .preferredColorScheme(.dark)
     }
 }
