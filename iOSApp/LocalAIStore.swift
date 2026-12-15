@@ -16,6 +16,44 @@ final class LocalAIStore: ObservableObject {
 
     init() {}
 
+    func createNewThread(defaultModelFileName: String) {
+        cancelGeneration()
+        persistHistory()
+
+        let modelName = boundModel?.filename ?? defaultModelFileName
+        let newThread = ChatThread(modelFileName: modelName)
+        activeThread = newThread
+        outputText = ""
+        threads.insert(newThread, at: 0)
+        persistenceNote = ChatHistoryStore.saveThreadsWithStatus(threads)
+    }
+
+    func selectThread(_ thread: ChatThread) {
+        guard thread.id != activeThread.id else { return }
+        cancelGeneration()
+        persistHistory()
+
+        if let latest = threads.first(where: { $0.id == thread.id }) {
+            activeThread = latest
+        } else {
+            activeThread = thread
+        }
+        outputText = activeThread.messages.last(where: { $0.role == .assistant })?.content ?? ""
+    }
+
+    func renameThread(_ threadID: UUID, to newTitle: String) {
+        let trimmed = newTitle.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else { return }
+
+        if activeThread.id == threadID {
+            activeThread.title = trimmed
+        }
+        if let idx = threads.firstIndex(where: { $0.id == threadID }) {
+            threads[idx].title = trimmed
+        }
+        persistenceNote = ChatHistoryStore.saveThreadsWithStatus(threads)
+    }
+
     func restoreFromSettings(_ settings: AppSettings) {
         let trimmed = settings.modelFileName.trimmingCharacters(in: .whitespacesAndNewlines)
         if !trimmed.isEmpty {
@@ -143,10 +181,17 @@ final class LocalAIStore: ObservableObject {
         let currentID = activeThread.id
         threads.removeAll { $0.id == currentID }
 
-        let freshThread = ChatThread(modelFileName: defaultModelFileName)
-        activeThread = freshThread
-        threads.insert(freshThread, at: 0)
-        outputText = ""
+        if let nextThread = threads.first {
+            activeThread = nextThread
+            outputText = activeThread.messages.last(where: { $0.role == .assistant })?.content ?? ""
+        } else {
+            let modelName = boundModel?.filename ?? defaultModelFileName
+            let freshThread = ChatThread(modelFileName: modelName)
+            activeThread = freshThread
+            threads = [freshThread]
+            outputText = ""
+        }
+
         persistenceNote = ChatHistoryStore.saveThreadsWithStatus(threads)
     }
 

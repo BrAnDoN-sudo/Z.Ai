@@ -8,6 +8,7 @@ struct ContentView: View {
     @State private var promptInput: String = ""
     @State private var showSettings: Bool = false
     @State private var showModelPicker: Bool = false
+    @State private var showThreadPicker: Bool = false
 
     struct MarkdownMessageText: View {
         let text: String
@@ -161,6 +162,105 @@ struct ContentView: View {
         }
     }
 
+    struct ThreadPickerSheet: View {
+    @EnvironmentObject private var store: LocalAIStore
+    @Environment(\.dismiss) private var dismiss
+
+    let defaultModelFileName: String
+
+    @State private var renamingThread: ChatThread?
+    @State private var draftTitle: String = ""
+
+    var body: some View {
+        NavigationStack {
+            List {
+                ForEach(store.threads) { thread in
+                    Button {
+                        store.selectThread(thread)
+                        dismiss()
+                    } label: {
+                        HStack(alignment: .top, spacing: 10) {
+                            VStack(alignment: .leading, spacing: 3) {
+                                Text(thread.title.isEmpty ? "New Chat" : thread.title)
+                                    .font(.callout.weight(.semibold))
+                                    .foregroundStyle(.primary)
+                                    .lineLimit(1)
+
+                                HStack(spacing: 8) {
+                                    Text("\(thread.messages.count) msgs")
+                                    if !thread.modelFileName.isEmpty {
+                                        Text("• \(thread.modelFileName)")
+                                            .lineLimit(1)
+                                    }
+                                }
+                                .font(.caption2)
+                                .foregroundStyle(.secondary)
+                            }
+
+                            Spacer()
+
+                            if thread.id == store.activeThread.id {
+                                Image(systemName: "checkmark.circle.fill")
+                                    .foregroundStyle(Color.accentColor)
+                            }
+                        }
+                    }
+                    .contextMenu {
+                        Button {
+                            draftTitle = thread.title
+                            renamingThread = thread
+                        } label: {
+                            Label("Rename", systemImage: "pencil")
+                        }
+                    }
+                    .swipeActions(edge: .leading, allowsFullSwipe: false) {
+                        Button {
+                            draftTitle = thread.title
+                            renamingThread = thread
+                        } label: {
+                            Label("Rename", systemImage: "pencil")
+                        }
+                        .tint(.blue)
+                    }
+                }
+            }
+            .navigationTitle("Conversations")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .topBarLeading) {
+                    Button("Done") {
+                        dismiss()
+                    }
+                }
+                ToolbarItem(placement: .topBarTrailing) {
+                    Button {
+                        store.createNewThread(defaultModelFileName: defaultModelFileName)
+                        dismiss()
+                    } label: {
+                        Image(systemName: "square.and.pencil")
+                    }
+                }
+            }
+            .alert("Rename Conversation", isPresented: Binding(
+                get: { renamingThread != nil },
+                set: { if !$0 { renamingThread = nil } }
+            )) {
+                TextField("Chat title", text: $draftTitle)
+                Button("Save") {
+                    if let target = renamingThread {
+                        store.renameThread(target.id, to: draftTitle)
+                    }
+                    renamingThread = nil
+                }
+                Button("Cancel", role: .cancel) {
+                    renamingThread = nil
+                }
+            }
+        }
+        .preferredColorScheme(.dark)
+    }
+}
+
     var body: some View {
         NavigationStack {
             VStack(alignment: .leading, spacing: 14) {
@@ -168,6 +268,17 @@ struct ContentView: View {
                     Text("Z.Ai")
                         .font(.title.bold())
                     Spacer()
+
+                    Button {
+                        isPromptFocused = false
+                        showThreadPicker = true
+                    } label: {
+                        Label("Chats", systemImage: "bubble.left.and.bubble.right")
+                    }
+                    .font(.subheadline)
+                    .buttonStyle(.bordered)
+                    .disabled(store.isGenerating)
+
                     Button(role: .destructive) {
                         showDeleteConfirm = true
                     } label: {
@@ -304,6 +415,10 @@ struct ContentView: View {
             .sheet(isPresented: $showSettings) {
                 SettingsView()
                     .environmentObject(settings)
+                    .environmentObject(store)
+            }
+            .sheet(isPresented: $showThreadPicker) {
+                ThreadPickerSheet(defaultModelFileName: settings.modelFileName)
                     .environmentObject(store)
             }
             .sheet(isPresented: $showModelPicker) {
