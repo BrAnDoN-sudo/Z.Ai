@@ -34,7 +34,6 @@ final class LlamaBridge {
     }
 
     func loadModelAndContext(config: InferenceConfig) throws {
-        // In loadModelAndContext(config:):
         if let active = activeConfig,
            active.modelURL == config.modelURL,
            active.contextSize == config.contextSize,
@@ -104,32 +103,22 @@ final class LlamaBridge {
             throw LlamaBridgeError.tokenizationFailed
         }
 
-        // Clear KV cache so each run starts clean within n_ctx
         let memory = llama_get_memory(ctx)
         llama_memory_clear(memory, true)
 
-        let nCtx = Int(llama_n_ctx(ctx))
-        let trimmedHistory = trimHistoryToFit(
+        let formattedPrompt = formatPromptForModel(
+            model: model,
+            systemPrompt: config.systemPrompt,
             history: history,
-            systemPrompt: config.systemPrompt,
-            newUserPrompt: prompt,
-            nCtx: nCtx,
-            maxNewTokens: config.maxTokens,
-            vocab: vocab
-        )
-
-        let formattedPrompt = formatChatMLWithHistory(
-            systemPrompt: config.systemPrompt,
-            history: trimmedHistory,
             userPrompt: prompt
         )
         let promptTokens = try tokenize(text: formattedPrompt, vocab: vocab, addSpecial: true, parseSpecial: true)
 
+        let nCtx = Int(llama_n_ctx(ctx))
         guard promptTokens.count < nCtx - 16 else {
             throw LlamaBridgeError.contextInitFailed
         }
 
-        // Evaluate prompt tokens in chunks up to n_batch
         let batchSize = 512
         var batch = llama_batch_init(Int32(batchSize), 0, 1)
         defer { llama_batch_free(batch) }
@@ -159,7 +148,6 @@ final class LlamaBridge {
             offset += chunkCount
         }
 
-        // Configure sampler chain (Top-P + Temperature + Dist)
         let chainParams = llama_sampler_chain_default_params()
         guard let sampler = llama_sampler_chain_init(chainParams) else {
             throw LlamaBridgeError.contextInitFailed
@@ -177,6 +165,19 @@ final class LlamaBridge {
         var currentPos = Int32(promptTokens.count)
         let maxNewTokens = min(config.maxTokens, nCtx - promptTokens.count)
         var utf8Buffer: [UInt8] = []
+        var recentTail = ""
+
+        // Common end-of-turn / role-boundary markers across ChatML, Llama 3, Gemma, Phi, and Mistral
+        let stopMarkers = [
+            "<|im_end|>",
+            "<|im_start|>",
+            "<|eot_id|>",
+            "<|end_of_text|>",
+            "<end_of_turn>",
+            "<start_of_turn>",
+            "<|end|>",
+            "</s>"
+        ]
 
         for _ in 0..<maxNewTokens {
             if isCancelled() { break }
@@ -189,12 +190,24 @@ final class LlamaBridge {
             let pieceBytes = tokenToBytes(token: nextToken, vocab: vocab)
             utf8Buffer.append(contentsOf: pieceBytes)
 
-            // Flush valid UTF-8 characters cleanly without splitting multi-byte emojis/symbols
             if let decoded = String(bytes: utf8Buffer, encoding: .utf8) {
+                utf8Buffer.removeAll(keepingCapacity: true)
                 if !decoded.isEmpty {
+                    recentTail += decoded
+                    if recentTail.count > 64 {
+                        recentTail = String(recentTail.suffix(64))
+                    }
+
+                    if let matchedMarker = stopMarkers.first(where: { recentTail.hasSuffix($0) }) {
+                        let cleanChunk = String(decoded.dropLast(min(decoded.count, matchedMarker.count)))
+                        if !cleanChunk.isEmpty {
+                            onToken(cleanChunk)
+                        }
+                        break
+                    }
+
                     onToken(decoded)
                 }
-                utf8Buffer.removeAll(keepingCapacity: true)
             }
 
             batch.n_tokens = 1
@@ -230,67 +243,123 @@ final class LlamaBridge {
         )
     }
 
-    private func formatChatMLWithHistory(
+    // MARK: - Universal GGUF Chat Template Formatting
+
+    private func formatPromptForModel(
+        model: OpaquePointer,
         systemPrompt: String,
         history: [ChatMessage],
         userPrompt: String
     ) -> String {
-        var out = ""
         let sys = systemPrompt.trimmingCharacters(in: .whitespacesAndNewlines)
+        let usr = userPrompt.trimmingCharacters(in: .whitespacesAndNewlines)
+
+        var turns: [(role: String, content: String)] = []
         if !sys.isEmpty {
-            out += "<|im_start|>system\n\(sys)<|im_end|>\n"
+            turns.append(("system", sys))
+        }
+        for msg in history {
+            let trimmed = msg.content.trimmingCharacters(in: .whitespacesAndNewlines)
+            guard !trimmed.isEmpty else { continue }
+            turns.append((msg.role == .user ? "user" : "assistant", trimmed))
+        }
+        turns.append(("user", usr))
+
+        let templatePtr = llama_model_chat_template(model, nil)
+
+        // 1. Try applying the GGUF's embedded chat template directly
+        if let formatted = applyLlamaChatTemplate(templatePtr: templatePtr, turns: turns) {
+            return formatted
         }
 
-        for msg in history {
-            let text = msg.content.trimmingCharacters(in: .whitespacesAndNewlines)
-            guard !text.isEmpty else { continue }
-            switch msg.role {
-            case .system:
-                if sys.isEmpty {
-                    out += "<|im_start|>system\n\(text)<|im_end|>\n"
+        // 2. Retry folding system prompt into the first user message (for Gemma / Mistral templates)
+        if !sys.isEmpty {
+            var foldedTurns: [(role: String, content: String)] = []
+            var mergedSystem = false
+            for turn in turns where turn.role != "system" {
+                if !mergedSystem && turn.role == "user" {
+                    foldedTurns.append(("user", "\(sys)\n\n\(turn.content)"))
+                    mergedSystem = true
+                } else {
+                    foldedTurns.append(turn)
                 }
-            case .user:
-                out += "<|im_start|>user\n\(text)<|im_end|>\n"
-            case .assistant:
-                out += "<|im_start|>assistant\n\(text)<|im_end|>\n"
+            }
+            if let formatted = applyLlamaChatTemplate(templatePtr: templatePtr, turns: foldedTurns) {
+                return formatted
             }
         }
 
-        let usr = userPrompt.trimmingCharacters(in: .whitespacesAndNewlines)
-        out += "<|im_start|>user\n\(usr)<|im_end|>\n<|im_start|>assistant\n"
-        return out
+        // 3. Fallback to ChatML if the GGUF lacks metadata or uses an unsupported custom Jinja template
+        return formatChatMLFallback(turns: turns)
     }
 
-    private func trimHistoryToFit(
-        history: [ChatMessage],
-        systemPrompt: String,
-        newUserPrompt: String,
-        nCtx: Int,
-        maxNewTokens: Int,
-        vocab: OpaquePointer
-    ) -> [ChatMessage] {
-        // Reserve room for generation + safety margin so prompt evaluation doesn't fail n_ctx
-        let tokenBudget = max(256, nCtx - maxNewTokens - 32)
-        var kept = history.filter { msg in
-            (msg.role == .user || msg.role == .assistant) &&
-            !msg.content.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+    private func applyLlamaChatTemplate(
+        templatePtr: UnsafePointer<CChar>?,
+        turns: [(role: String, content: String)]
+    ) -> String? {
+        guard let templatePtr, !turns.isEmpty else { return nil }
+
+        var roleCStrs: [UnsafeMutablePointer<CChar>?] = []
+        var contentCStrs: [UnsafeMutablePointer<CChar>?] = []
+        var cMessages: [llama_chat_message] = []
+
+        defer {
+            for ptr in roleCStrs { if let ptr { free(ptr) } }
+            for ptr in contentCStrs { if let ptr { free(ptr) } }
         }
 
-        while !kept.isEmpty {
-            let candidate = formatChatMLWithHistory(
-                systemPrompt: systemPrompt,
-                history: kept,
-                userPrompt: newUserPrompt
+        for turn in turns {
+            let rPtr = strdup(turn.role)
+            let cPtr = strdup(turn.content)
+            roleCStrs.append(rPtr)
+            contentCStrs.append(cPtr)
+            cMessages.append(llama_chat_message(role: rPtr, content: cPtr))
+        }
+
+        let estimatedBytes = turns.reduce(256) { $0 + $1.content.utf8.count + 64 }
+        var buffer = [CChar](repeating: 0, count: estimatedBytes)
+
+        var required = cMessages.withUnsafeBufferPointer { msgBuf in
+            llama_chat_apply_template(
+                templatePtr,
+                msgBuf.baseAddress,
+                msgBuf.count,
+                true,
+                &buffer,
+                Int32(buffer.count)
             )
-            if let tokens = try? tokenize(text: candidate, vocab: vocab, addSpecial: true, parseSpecial: true),
-               tokens.count <= tokenBudget {
-                break
-            }
-            // Drop oldest turn so newest context and current prompt stay intact
-            kept.removeFirst()
         }
 
-        return kept
+        if required < 0 {
+            return nil
+        }
+
+        if Int(required) >= buffer.count {
+            let newSize = Int(required) + 64
+            buffer = [CChar](repeating: 0, count: newSize)
+            required = cMessages.withUnsafeBufferPointer { msgBuf in
+                llama_chat_apply_template(
+                    templatePtr,
+                    msgBuf.baseAddress,
+                    msgBuf.count,
+                    true,
+                    &buffer,
+                    Int32(buffer.count)
+                )
+            }
+            guard required > 0, Int(required) < buffer.count else { return nil }
+        }
+
+        return String(cString: buffer)
+    }
+
+    private func formatChatMLFallback(turns: [(role: String, content: String)]) -> String {
+        var out = ""
+        for turn in turns {
+            out += "<|im_start|>\(turn.role)\n\(turn.content)<|im_end|>\n"
+        }
+        out += "<|im_start|>assistant\n"
+        return out
     }
 
     private func tokenize(

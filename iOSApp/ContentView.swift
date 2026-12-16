@@ -274,6 +274,8 @@ struct ContentView: View {
                         showThreadPicker = true
                     } label: {
                         Label("Chats", systemImage: "bubble.left.and.bubble.right")
+                            .lineLimit(1)
+                            .fixedSize()
                     }
                     .font(.subheadline)
                     .buttonStyle(.bordered)
